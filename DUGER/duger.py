@@ -176,20 +176,15 @@ def evaluate_sample_scores(model, dataset, batch_size, K=100, use_uncertainty=Tr
         selected_sub_idx = []
         if use_uncertainty:
             selected_sub_idx.append(top_uncert_idx)
-            # print("use_uncertainty")
         if use_representativeness:
             selected_sub_idx.append(top_repr_idx)
-            # print("use_representativeness")
         if use_diversity:
             selected_sub_idx.append(top_div_idx)
-            # print("use_diversity")
         if len(selected_sub_idx) == 0:
-            # print("noall")
             continue  
         selected_sub_idx = torch.cat(selected_sub_idx)
         selected_cls = cls_indices[selected_sub_idx]
 
-        # selected_cls = cls_indices[torch.cat([top_uncert_idx, top_repr_idx, top_div_idx])]
         selected_indices.extend(selected_cls.tolist())
 
     selected_indices = torch.unique(torch.tensor(selected_indices, dtype=torch.long))
@@ -219,7 +214,6 @@ def train_task(args, train_loader, current_task, pre_index=[], test_tasks=[], re
     sys.stdout = logging.Logger(os.path.join(log_dir, 'log_task{}.txt'.format(current_task)))
     tb_writer = SummaryWriter(log_dir)
     display(args)
-    # One-hot encoding or attribute encoding
     if args.data == 'imagenet_sub' or args.data == 'imagenet_full':
         model = resnet18_imagenet_aux(num_classes=args.num_class)
     elif args.data == 'cifar100':
@@ -234,7 +228,7 @@ def train_task(args, train_loader, current_task, pre_index=[], test_tasks=[], re
         model = resnet18_cifar_aux(num_classes = 10)
 
     if current_task > 0:  # TODO
-        model = torch.load(os.path.join(log_dir, 'task_' + str(current_task - 1).zfill(2) + '_%d_model.pkl' % int(args.epochs - 1)))  # , weights_only=False
+        model = torch.load(os.path.join(log_dir, 'task_' + str(current_task - 1).zfill(2) + '_%d_model.pkl' % int(args.epochs - 1)))  
         model_old = deepcopy(model)
         model_old.eval()
         model_old = freeze_model(model_old)
@@ -244,7 +238,6 @@ def train_task(args, train_loader, current_task, pre_index=[], test_tasks=[], re
     scheduler = StepLR(optimizer, step_size=args.lr_decay_step, gamma=args.lr_decay)
     loss_mse = torch.nn.MSELoss(reduction='sum')
 
-    # Initialize generator and discriminator
     if current_task == 0:
         args.encoder_layer_sizes = [args.feat_dim, args.hidden_dim, args.hidden_dim]
         args.decoder_layer_sizes = [args.hidden_dim, args.hidden_dim, args.feat_dim]
@@ -252,7 +245,7 @@ def train_task(args, train_loader, current_task, pre_index=[], test_tasks=[], re
         args.class_dim = args.num_class
         cvae = CVAE_Cifar(args)
     else:
-        cvae = torch.load(os.path.join(log_dir, 'task_' + str(current_task - 1).zfill(2) + '_%d_model_vae.pkl' % int(args.epochs_vae - 1)))  # , weights_only=False
+        cvae = torch.load(os.path.join(log_dir, 'task_' + str(current_task - 1).zfill(2) + '_%d_model_vae.pkl' % int(args.epochs_vae - 1)))  
         cvae_old = deepcopy(cvae)
         cvae_old.eval()
         cvae_old = freeze_model(cvae_old)
@@ -260,7 +253,7 @@ def train_task(args, train_loader, current_task, pre_index=[], test_tasks=[], re
     vae_lr=args.lr
     optimizer_cvae = torch.optim.Adam(cvae.parameters(), lr=vae_lr)
 
-    for p in cvae.parameters():  # set requires_grad to False
+    for p in cvae.parameters():  
         p.requires_grad = False    
 
     if current_task > 0:
@@ -301,7 +294,6 @@ def train_task(args, train_loader, current_task, pre_index=[], test_tasks=[], re
                         'C/cls_current': 0.0,
                         'C/aug_blockORkd': 0.0,
                         'C/aug_dist': 0.0}
-            # scheduler.step()
             for batch, data in enumerate(train_loader, 0):
                 inputs1, labels1 = data
                 inputs1, labels1 = inputs1.cuda(), labels1.cuda()
@@ -313,10 +305,10 @@ def train_task(args, train_loader, current_task, pre_index=[], test_tasks=[], re
                 embed_feat, ss_logits = model(inputs, grad=True)
 
                 loss = torch.zeros(1).cuda()
-                cls_current = torch.zeros(1).cuda()  # classification loss for the current task
-                cls_previous = torch.zeros(1).cuda()  # classification loss for the previous tasks
-                aug_blockORkd = torch.zeros(1).cuda()  # augmented loss for the block-wise feature map or the knowledge distillation
-                aug_dist = torch.zeros(1).cuda()  # augmented loss for the distance of the last blocks between previous and current model
+                cls_current = torch.zeros(1).cuda()  
+                cls_previous = torch.zeros(1).cuda()  
+                aug_blockORkd = torch.zeros(1).cuda() 
+                aug_dist = torch.zeros(1).cuda()  
 
                 optimizer.zero_grad()
                 if current_task == 0:
@@ -339,15 +331,14 @@ def train_task(args, train_loader, current_task, pre_index=[], test_tasks=[], re
                     if (getattr(args, "replay_alloc", False)):
                         if current_task <= 1:  
                             ind = list(range(len(pre_index)))
-                            for _ in range(args.BatchSize):  # 对于每个batch，随机抽取学过的类编号
+                            for _ in range(args.BatchSize):  
                                 np.random.shuffle(ind)
                                 embed_label_sythesis.append(pre_index[ind[0]])
                         else:
 
                             replay_ratio_tensor = torch.from_numpy(replay_ratio).float().cuda()
                             allocation = torch.floor(replay_ratio_tensor * args.BatchSize).to(torch.int)
-                            # print(f"allocation:{allocation}")
-                            # allocation = torch.floor(replay_ratio * args.BatchSize).to(torch.int)
+
                             if torch.sum(allocation, dim=-1) < args.BatchSize:
                                 addition_num = args.BatchSize-torch.sum(allocation, dim=-1)
                                 _, indice = torch.min(allocation, dim=-1)
@@ -435,7 +426,6 @@ def train_task(args, train_loader, current_task, pre_index=[], test_tasks=[], re
     if current_task != args.num_task:
         for epoch in range(args.epochs_vae):
             loss_log = {'V/loss': 0.0, 'V/var': 0.0, 'V/rec': 0.0, 'V/cls_current': 0.0, 'V/cls_previous': 0.0, 'V/aug': 0.0}
-            # scheduler_VAE.step()
             for batch, data in enumerate(train_loader, 0):
                 inputs, labels = data
                 inputs, labels = inputs.cuda(), labels.cuda()
@@ -444,14 +434,12 @@ def train_task(args, train_loader, current_task, pre_index=[], test_tasks=[], re
                 fake_feat, mu, logvar, z = cvae(real_feat, labels.long())
                 loss_rec = torch.nn.MSELoss(reduction='sum')(real_feat, fake_feat) / real_feat.size(0)
                 loss_var = -0.5 * torch.sum(1 + logvar - mu.pow(2) - logvar.exp()) / real_feat.size(0)
-                # print(torch.max(fake_feat), torch.min(fake_feat))  
 
                 if current_task == 0:
                     loss_aug, cls_previous = torch.zeros(1).cuda(), torch.zeros(1).cuda()
                     fake_feat_soft = model.backbone.embed(fake_feat)
                     cls_current = torch.nn.CrossEntropyLoss()(fake_feat_soft, labels)
                 else:
-                    # labels of pre-tasks
                     ind = list(range(len(pre_index)))
                     embed_label_sythesis = []
                     for _ in range(args.BatchSize):
@@ -586,7 +574,7 @@ def compute_interference_rate(acc_list: np.ndarray, current_task_idx: int):
         if not (np.isfinite(acc_prev) and np.isfinite(acc_now)):
             delta = 0.0
         else:
-            delta = acc_prev - acc_now   #（上一任务 → 当前任务 的下降幅度）
+            delta = acc_prev - acc_now   
         diffs.append(np.exp(delta))
 
     diffs = np.array(diffs, dtype=np.float32)
@@ -605,15 +593,13 @@ def compute_replay_ratio(acc_list: np.ndarray, current_task_idx: int):
         return fr, ir, np.array([1.0])
     new_task_rer = float(np.sum(fr * ir))
     replay_ratio = np.concatenate([fr, np.array([new_task_rer])], axis=0)
-    # exp_fr = np.exp(fr - np.max(fr))
-    # replay_ratio = exp_fr / np.sum(exp_fr)
+
     exp_rer = np.exp(replay_ratio)
-    # ---- Normalize ----
+
     if replay_ratio.sum() <= 1e-9:
         replay_ratio = np.ones_like(replay_ratio) / replay_ratio.size
     else:
         replay_ratio = exp_rer / exp_rer.sum()
-        # replay_ratio = replay_ratio / replay_ratio.sum()
 
     return fr, ir, replay_ratio
 
@@ -626,9 +612,7 @@ if __name__ == '__main__':
     if not os.path.exists(result_path):
         os.makedirs(result_path)
     result_file = os.path.join(result_path, f"seed{args.seed}.txt")
-    # result_path = os.path.join(os.path.dirname(__file__), 'results', time.strftime(r'%Y-%m-%d_%H-%M-%S', time.localtime())) 
-    # os.makedirs(result_path) 
-    config_file = result_file# result_path + '/configs.txt'
+    config_file = result_file
     with open(config_file, "a+") as f:
         f.write("CONFIGS:\n")
         for key, value in vars(args).items():
@@ -641,7 +625,6 @@ if __name__ == '__main__':
         mean_values = [0.485, 0.456, 0.406]
         std_values = [0.229, 0.224, 0.225]
         transform_train = transforms.Compose([
-            #transforms.Resize(256),
             transforms.RandomResizedCrop(224),
             transforms.RandomHorizontalFlip(),
             transforms.ToTensor(),
@@ -672,7 +655,6 @@ if __name__ == '__main__':
             transforms.RandomCrop(32, padding=4),
             transforms.RandomHorizontalFlip(),
             transforms.ToTensor(),
-            # transforms.Normalize((0.4914, 0.4822, 0.4465), (0.2023, 0.1994, 0.2010)),
         ])
         traindir = args.dir + '/cifar10'
         
@@ -681,7 +663,6 @@ if __name__ == '__main__':
             transforms.Resize(32),  
             transforms.RandomHorizontalFlip(),
             transforms.ToTensor(),
-            # transforms.Normalize((0.1307,), (0.3081,)),  
             transforms.Lambda(lambda x: x.repeat(3, 1, 1)),
         ])
         traindir = args.dir + '/mnist'
@@ -692,8 +673,6 @@ if __name__ == '__main__':
             transforms.RandomHorizontalFlip(),
             transforms.ToTensor(),
             transforms.Normalize((0.4377, 0.4438, 0.4728), (0.1980, 0.2010, 0.1970)),  
-            # transforms.Normalize((0.2860,), (0.3530,)), 
-            # transforms.Lambda(lambda x: x.repeat(3, 1, 1)), 
         ])
         traindir = args.dir + '/svhn'
 
@@ -703,7 +682,6 @@ if __name__ == '__main__':
             transforms.RandomHorizontalFlip(),
             transforms.ToTensor(),
             
-            # transforms.Normalize((0.2860,), (0.3530,)),  
             transforms.Lambda(lambda x: x.repeat(3, 1, 1)),  
         ])
         traindir = args.dir + '/fmnist'
@@ -860,7 +838,6 @@ if __name__ == '__main__':
                 shuffle=False, drop_last=False, num_workers=args.nThreads
             )
             test_tasks.append(test_loader)
-        # print(f"Dataset size: {len(trainset)}")
         train_output = train_task(args, train_loader, i, pre_index=pre_index, test_tasks=test_tasks, result_path=result_path, curr_index=class_index, replay_ratio=replay_ratio, class_order=class_random_perm, num_class_per_task=num_class_per_task)
         for task_id, acc in enumerate(train_output["task_accs"]):
             total_acc[i, task_id] = acc
